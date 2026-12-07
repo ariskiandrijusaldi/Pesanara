@@ -47,15 +47,4 @@ if (
     exit;
 }
 
-// [DIAG-BASEPATH] sementara, hapus setelah verifikasi.
-// Hanya mencatat nilai server, tanpa cookie, token, atau header auth.
-error_log('[DIAG-BASEPATH] ' . json_encode([
-    'method'          => $_SERVER['REQUEST_METHOD'] ?? null,
-    'request_uri'     => $_SERVER['REQUEST_URI'] ?? null,
-    'script_name'     => $_SERVER['SCRIPT_NAME'] ?? null,
-    'script_filename' => $_SERVER['SCRIPT_FILENAME'] ?? null,
-    'php_self'        => $_SERVER['PHP_SELF'] ?? null,
-    'orig_script'     => $_SERVER['ORIG_SCRIPT_NAME'] ?? null,
-]));
-
 require __DIR__ . '/../public/index.php';
