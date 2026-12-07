@@ -49,15 +49,6 @@ if (
 
 $entryFile = realpath(__DIR__ . '/../public/index.php') ?: (__DIR__ . '/../public/index.php');
 
-// [DIAG-BASEPATH] sementara: catat nilai SEBELUM perbaikan
-error_log('[DIAG-BASEPATH] before ' . json_encode([
-    'method'          => $_SERVER['REQUEST_METHOD'] ?? null,
-    'request_uri'     => $_SERVER['REQUEST_URI'] ?? null,
-    'script_name'     => $_SERVER['SCRIPT_NAME'] ?? null,
-    'script_filename' => $_SERVER['SCRIPT_FILENAME'] ?? null,
-    'php_self'        => $_SERVER['PHP_SELF'] ?? null,
-]));
-
 // Perbaikan base path: hanya bila runtime mengisi SCRIPT_NAME dengan /api/index.php.
 // Tanpa ini Symfony menganggap /api sebagai base URL sehingga Laravel melihat /orders
 // alih-alih /api/orders. REQUEST_URI sengaja tidak diubah.
