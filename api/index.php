@@ -1,6 +1,6 @@
 <?php
 
-// Di Vercel hanya folder /tmp yang bisa ditulisi
+// Folder yang bisa ditulis di Vercel hanya /tmp
 $dirs = [
     '/tmp/storage/framework/views',
     '/tmp/storage/framework/cache/data',
@@ -12,6 +12,39 @@ foreach ($dirs as $dir) {
     if (!is_dir($dir)) {
         mkdir($dir, 0777, true);
     }
+}
+
+// Sajikan file statis (CSS, JS, gambar, font) dari folder public
+$publicDir = realpath(__DIR__ . '/../public');
+$path = rawurldecode(parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH));
+$file = $publicDir ? realpath($publicDir . $path) : false;
+
+if (
+    $file
+    && str_starts_with($file, $publicDir . DIRECTORY_SEPARATOR)
+    && is_file($file)
+    && strtolower(pathinfo($file, PATHINFO_EXTENSION)) !== 'php'
+) {
+    $types = [
+        'css'   => 'text/css',
+        'js'    => 'application/javascript',
+        'json'  => 'application/json',
+        'svg'   => 'image/svg+xml',
+        'png'   => 'image/png',
+        'jpg'   => 'image/jpeg',
+        'jpeg'  => 'image/jpeg',
+        'gif'   => 'image/gif',
+        'webp'  => 'image/webp',
+        'ico'   => 'image/x-icon',
+        'woff'  => 'font/woff',
+        'woff2' => 'font/woff2',
+        'ttf'   => 'font/ttf',
+    ];
+    $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+    header('Content-Type: ' . ($types[$ext] ?? 'application/octet-stream'));
+    header('Cache-Control: public, max-age=31536000');
+    readfile($file);
+    exit;
 }
 
 require __DIR__ . '/../public/index.php';
