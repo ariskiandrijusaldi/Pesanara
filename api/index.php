@@ -47,4 +47,16 @@ if (
     exit;
 }
 
-require __DIR__ . '/../public/index.php';
+$entryFile = realpath(__DIR__ . '/../public/index.php') ?: (__DIR__ . '/../public/index.php');
+
+// Perbaikan base path: hanya bila runtime mengisi SCRIPT_NAME dengan /api/index.php.
+// Tanpa ini Symfony menganggap /api sebagai base URL sehingga Laravel melihat /orders
+// alih-alih /api/orders. REQUEST_URI sengaja tidak diubah.
+if (($_SERVER['SCRIPT_NAME'] ?? '') === '/api/index.php') {
+    $_SERVER['SCRIPT_NAME']     = '/index.php';
+    $_SERVER['PHP_SELF']        = '/index.php';
+    $_SERVER['SCRIPT_FILENAME'] = $entryFile;
+    unset($_SERVER['ORIG_SCRIPT_NAME']);
+}
+
+require $entryFile;
