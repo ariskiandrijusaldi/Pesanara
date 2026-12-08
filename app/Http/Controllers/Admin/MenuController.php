@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class MenuController extends Controller
@@ -94,13 +95,19 @@ class MenuController extends Controller
     {
         $data = $this->validatedData($request);
         $newImage = $this->storeImage($request);
+        $oldImage = null;
 
         if ($newImage !== null) {
-            $this->deleteImage($menu->getRawOriginal('image'));
+            $oldImage = $menu->getRawOriginal('image');
             $data['image'] = $newImage;
         }
 
         $menu->update($data);
+
+        // Hapus gambar lama hanya setelah update database berhasil.
+        if ($oldImage !== null) {
+            $this->deleteImage($oldImage);
+        }
 
         $message = 'Menu berhasil diperbarui.';
 
@@ -246,19 +253,28 @@ class MenuController extends Controller
 
         $directory = public_path('images/menu');
 
-        if (! is_dir($directory)) {
-            mkdir($directory, 0755, true);
+        try {
+            if (! is_dir($directory)) {
+                mkdir($directory, 0755, true);
+            }
+
+            $fileName = "{$baseName}_{$timestamp}.{$extension}";
+            $suffix = 1;
+
+            while (is_file($directory.DIRECTORY_SEPARATOR.$fileName)) {
+                $fileName = "{$baseName}_{$timestamp}_{$suffix}.{$extension}";
+                $suffix++;
+            }
+
+            $file->move($directory, $fileName);
+        } catch (\Throwable $e) {
+            // Folder public bersifat read-only di Vercel: ubah menjadi pesan validasi, bukan 500.
+            report($e);
+
+            throw ValidationException::withMessages([
+                'image' => 'Gambar tidak dapat disimpan di server ini. Simpan menu tanpa gambar atau hubungi admin.',
+            ]);
         }
-
-        $fileName = "{$baseName}_{$timestamp}.{$extension}";
-        $suffix = 1;
-
-        while (is_file($directory.DIRECTORY_SEPARATOR.$fileName)) {
-            $fileName = "{$baseName}_{$timestamp}_{$suffix}.{$extension}";
-            $suffix++;
-        }
-
-        $file->move($directory, $fileName);
 
         return $fileName;
     }
@@ -273,8 +289,9 @@ class MenuController extends Controller
 
         $path = public_path('images/menu/'.$fileName);
 
-        if (is_file($path)) {
-            unlink($path);
+        // Gagal menghapus file tidak boleh menggagalkan request.
+        if (is_file($path) && ! @unlink($path)) {
+            report(new \RuntimeException('Gagal menghapus file gambar: '.$fileName));
         }
     }
 }
