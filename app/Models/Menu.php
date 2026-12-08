@@ -28,27 +28,25 @@ class Menu extends Model
     protected function imageUrl(): Attribute
     {
         return Attribute::get(function (): string {
-        $defaultUrl = asset('images/no-image.png');
-        $filename = trim((string) $this->image);
+            $defaultUrl = asset('images/no-image.png');
+            $filename = trim((string) $this->image);
 
-        if ($filename === '') {
-            return $defaultUrl;
-        }
+            if ($filename === '') {
+                return $defaultUrl;
+            }
 
-        // Gambar baru: URL penuh dari penyimpanan eksternal.
-        if (preg_match('#^https?://#i', $filename)) {
-            return $filename;
-        }
+            // Gambar baru: URL penuh dari Cloudinary.
+            if (preg_match('#^https?://#i', $filename)) {
+                return $filename;
+            }
 
-        // Gambar lama: nama file di public/images/menu.
-        $path = public_path('images/menu/'.basename($filename));
+            // Gambar lama: nama file di public/images/menu.
+            $path = public_path('images/menu/'.basename($filename));
 
-        if (! is_file($path)) {
-            return $defaultUrl;
-        }
-
-        return asset('images/menu/'.rawurlencode(basename($filename)));
-    });
+            return is_file($path)
+                ? asset('images/menu/'.rawurlencode(basename($filename)))
+                : $defaultUrl;
+        });
     }
 
     public function category(): BelongsTo

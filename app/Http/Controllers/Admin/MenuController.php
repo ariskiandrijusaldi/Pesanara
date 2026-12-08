@@ -243,82 +243,39 @@ class MenuController extends Controller
         return null;
     }
 
-    $file = $request->file('image');
-    $baseName = Str::slug(
-        pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME),
-        '_'
-    );
-    $baseName = $baseName !== '' ? $baseName : 'menu';
-    $extension = strtolower($file->getClientOriginalExtension());
-    $timestamp = now()->timestamp;
-
-    // Jalur utama: penyimpanan eksternal (dipakai di Vercel).
-    if (CloudinaryUploader::enabled()) {
-        try {
-            return (new CloudinaryUploader())->upload($file, "{$baseName}_{$timestamp}");
-        } catch (\Throwable $e) {
-            report($e);
-
-            throw ValidationException::withMessages([
-                'image' => 'Gambar gagal diunggah. Coba lagi, atau simpan menu tanpa gambar.',
-            ]);
-        }
+    if (! CloudinaryUploader::enabled()) {
+        throw ValidationException::withMessages([
+            'image' => 'Penyimpanan gambar belum dikonfigurasi di server.',
+        ]);
     }
 
-    // Jalur lama: simpan ke public/images/menu (untuk localhost).
-    $directory = public_path('images/menu');
+    $file = $request->file('image');
+    $baseName = Str::slug(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME), '_');
+    $baseName = $baseName !== '' ? $baseName : 'menu';
 
     try {
-        if (! is_dir($directory)) {
-            mkdir($directory, 0755, true);
-        }
-
-        $fileName = "{$baseName}_{$timestamp}.{$extension}";
-        $suffix = 1;
-
-        while (is_file($directory.DIRECTORY_SEPARATOR.$fileName)) {
-            $fileName = "{$baseName}_{$timestamp}_{$suffix}.{$extension}";
-            $suffix++;
-        }
-
-        $file->move($directory, $fileName);
+        return (new CloudinaryUploader())->upload($file, $baseName.'_'.now()->timestamp);
     } catch (\Throwable $e) {
         report($e);
 
         throw ValidationException::withMessages([
-            'image' => 'Gambar tidak dapat disimpan di server ini. Simpan menu tanpa gambar atau hubungi admin.',
+            'image' => 'Gambar gagal diunggah. Coba lagi, atau simpan menu tanpa gambar.',
         ]);
     }
-
-    return $fileName;
 }
 
-private function deleteImage(?string $fileName): void
+private function deleteImage(?string $url): void
 {
-    $fileName = trim((string) $fileName);
+    $url = trim((string) $url);
 
-    if ($fileName === '') {
+    if ($url === '' || ! preg_match('#^https?://#i', $url) || ! CloudinaryUploader::enabled()) {
         return;
     }
 
-    // Gambar di penyimpanan eksternal.
-    if (preg_match('#^https?://#i', $fileName)) {
-        if (CloudinaryUploader::enabled()) {
-            try {
-                (new CloudinaryUploader())->deleteByUrl($fileName);
-            } catch (\Throwable $e) {
-                report($e);
-            }
-        }
-
-        return;
-    }
-
-    // Gambar lama di public/images/menu.
-    $path = public_path('images/menu/'.basename($fileName));
-
-    if (is_file($path) && ! @unlink($path)) {
-        report(new \RuntimeException('Gagal menghapus file gambar: '.basename($fileName)));
+    try {
+        (new CloudinaryUploader())->deleteByUrl($url);
+    } catch (\Throwable $e) {
+        report($e);
     }
 }
 }
