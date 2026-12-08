@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use App\Services\CloudinaryUploader;
 
 class MenuController extends Controller
 {
@@ -237,61 +238,87 @@ class MenuController extends Controller
     }
 
     private function storeImage(Request $request): ?string
-    {
-        if (! $request->hasFile('image')) {
-            return null;
-        }
+{
+    if (! $request->hasFile('image')) {
+        return null;
+    }
 
-        $file = $request->file('image');
-        $baseName = Str::slug(
-            pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME),
-            '_'
-        );
-        $baseName = $baseName !== '' ? $baseName : 'menu';
-        $extension = strtolower($file->getClientOriginalExtension());
-        $timestamp = now()->timestamp;
+    $file = $request->file('image');
+    $baseName = Str::slug(
+        pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME),
+        '_'
+    );
+    $baseName = $baseName !== '' ? $baseName : 'menu';
+    $extension = strtolower($file->getClientOriginalExtension());
+    $timestamp = now()->timestamp;
 
-        $directory = public_path('images/menu');
-
+    // Jalur utama: penyimpanan eksternal (dipakai di Vercel).
+    if (CloudinaryUploader::enabled()) {
         try {
-            if (! is_dir($directory)) {
-                mkdir($directory, 0755, true);
-            }
-
-            $fileName = "{$baseName}_{$timestamp}.{$extension}";
-            $suffix = 1;
-
-            while (is_file($directory.DIRECTORY_SEPARATOR.$fileName)) {
-                $fileName = "{$baseName}_{$timestamp}_{$suffix}.{$extension}";
-                $suffix++;
-            }
-
-            $file->move($directory, $fileName);
+            return (new CloudinaryUploader())->upload($file, "{$baseName}_{$timestamp}");
         } catch (\Throwable $e) {
-            // Folder public bersifat read-only di Vercel: ubah menjadi pesan validasi, bukan 500.
             report($e);
 
             throw ValidationException::withMessages([
-                'image' => 'Gambar tidak dapat disimpan di server ini. Simpan menu tanpa gambar atau hubungi admin.',
+                'image' => 'Gambar gagal diunggah. Coba lagi, atau simpan menu tanpa gambar.',
             ]);
         }
-
-        return $fileName;
     }
 
-    private function deleteImage(?string $fileName): void
-    {
-        $fileName = basename(trim((string) $fileName));
+    // Jalur lama: simpan ke public/images/menu (untuk localhost).
+    $directory = public_path('images/menu');
 
-        if ($fileName === '') {
-            return;
+    try {
+        if (! is_dir($directory)) {
+            mkdir($directory, 0755, true);
         }
 
-        $path = public_path('images/menu/'.$fileName);
+        $fileName = "{$baseName}_{$timestamp}.{$extension}";
+        $suffix = 1;
 
-        // Gagal menghapus file tidak boleh menggagalkan request.
-        if (is_file($path) && ! @unlink($path)) {
-            report(new \RuntimeException('Gagal menghapus file gambar: '.$fileName));
+        while (is_file($directory.DIRECTORY_SEPARATOR.$fileName)) {
+            $fileName = "{$baseName}_{$timestamp}_{$suffix}.{$extension}";
+            $suffix++;
         }
+
+        $file->move($directory, $fileName);
+    } catch (\Throwable $e) {
+        report($e);
+
+        throw ValidationException::withMessages([
+            'image' => 'Gambar tidak dapat disimpan di server ini. Simpan menu tanpa gambar atau hubungi admin.',
+        ]);
     }
+
+    return $fileName;
+}
+
+private function deleteImage(?string $fileName): void
+{
+    $fileName = trim((string) $fileName);
+
+    if ($fileName === '') {
+        return;
+    }
+
+    // Gambar di penyimpanan eksternal.
+    if (preg_match('#^https?://#i', $fileName)) {
+        if (CloudinaryUploader::enabled()) {
+            try {
+                (new CloudinaryUploader())->deleteByUrl($fileName);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        return;
+    }
+
+    // Gambar lama di public/images/menu.
+    $path = public_path('images/menu/'.basename($fileName));
+
+    if (is_file($path) && ! @unlink($path)) {
+        report(new \RuntimeException('Gagal menghapus file gambar: '.basename($fileName)));
+    }
+}
 }
