@@ -118,3 +118,6 @@ Route::get('/api/orders/{order}', [OrderController::class, 'show'])->name('api.o
 Route::middleware(['auth', 'role:owner'])->get('/laporan-penjualan', function () {
     return view('tampilan.laporan-penjualan');
 })->name('laporan-penjualan');
+
+Route::middleware(['auth', 'role:owner'])->get('/api/owner/laporan', [OrderController::class, 'ownerReport'])
+    ->name('api.owner.laporan');

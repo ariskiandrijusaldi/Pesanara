@@ -8,6 +8,7 @@ use App\Models\Order;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -15,6 +16,46 @@ use Illuminate\View\View;
 
 class OrderController extends Controller
 {
+    public function ownerReport(): JsonResponse
+    {
+        $today = Carbon::now('Asia/Jakarta')->startOfDay();
+        $successful = fn ($query) => $query->where('status', 'selesai')->where('payment_status', 'lunas');
+        $sumForDay = function (Carbon $day) use ($successful): array {
+            $start = $day->copy()->timezone('UTC');
+            $end = $day->copy()->addDay()->timezone('UTC');
+            $row = $successful(Order::query())->where('created_at', '>=', $start)->where('created_at', '<', $end)
+                ->selectRaw('COUNT(*) as orders_count, COALESCE(SUM(total), 0) as revenue')->first();
+
+            return ['pesanan' => (int) $row->orders_count, 'omzet' => (float) $row->revenue];
+        };
+
+        $days = [];
+        for ($offset = 0; $offset < 5; $offset++) {
+            $day = $today->copy()->subDays($offset);
+            $days[] = ['tanggal' => $day->locale('id')->translatedFormat('l, d F Y'), 'today' => $offset === 0] + $sumForDay($day);
+        }
+        $yesterday = $sumForDay($today->copy()->subDay());
+        $current = $days[0];
+        $change = $yesterday['omzet'] > 0 ? (($current['omzet'] - $yesterday['omzet']) / $yesterday['omzet']) * 100 : null;
+
+        $weeks = [];
+        for ($offset = 3; $offset >= 0; $offset--) {
+            $weekStart = $today->copy()->startOfWeek()->subWeeks($offset);
+            $weekEnd = $weekStart->copy()->addWeek();
+            $weeks[] = ['label' => $weekStart->locale('id')->translatedFormat('d M'), 'omzet' => (float) $successful(Order::query())
+                ->where('created_at', '>=', $weekStart->copy()->timezone('UTC'))
+                ->where('created_at', '<', $weekEnd->copy()->timezone('UTC'))
+                ->sum('total')];
+        }
+
+        return response()->json([
+            'omzet' => $current['omzet'], 'pesanan' => $current['pesanan'],
+            'rata_rata' => $current['pesanan'] ? $current['omzet'] / $current['pesanan'] : 0,
+            'perubahan_persen' => $change, 'rekap' => $days, 'mingguan' => $weeks,
+            'updated_at' => Carbon::now('Asia/Jakarta')->format('H:i:s'),
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
     /**
      * Tampilkan halaman self-order dengan nomor meja yang sudah divalidasi server.
      */
