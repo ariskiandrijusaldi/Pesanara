@@ -18,6 +18,10 @@ class OrderController extends Controller
 {
     public function ownerReport(Request $request): JsonResponse
     {
+        $request->validate([
+            'period' => ['nullable', 'in:harian,bulanan'],
+            'month' => ['nullable', 'date_format:Y-m'],
+        ]);
         $today = Carbon::now('Asia/Jakarta')->startOfDay();
         // Kasir mengubah pembayaran menjadi lunas saat pesanan masuk status dapur.
         // Semua transaksi lunas masuk laporan langsung, kecuali yang dibatalkan.
@@ -34,8 +38,12 @@ class OrderController extends Controller
         $monthly = $request->query('period') === 'bulanan';
         $days = [];
         if ($monthly) {
-            $monthStart = $today->copy()->startOfMonth();
-            for ($offset = 0; $offset < $today->day; $offset++) {
+            $monthStart = $request->filled('month')
+                ? Carbon::createFromFormat('!Y-m', $request->query('month'), 'Asia/Jakarta')
+                : $today->copy()->startOfMonth();
+            $monthStart->startOfMonth();
+            $monthEnd = $monthStart->copy()->addMonth();
+            for ($offset = 0; $offset < $monthStart->daysInMonth; $offset++) {
                 $day = $monthStart->copy()->addDays($offset);
                 $days[] = ['tanggal' => $day->locale('id')->translatedFormat('d F Y'), 'today' => $day->isSameDay($today)] + $sumForDay($day);
             }
@@ -44,10 +52,9 @@ class OrderController extends Controller
                 'omzet' => array_sum(array_column($days, 'omzet')),
             ];
             $previousStart = $monthStart->copy()->subMonth();
-            $previousEnd = $monthStart->copy();
             $previous = $successful(Order::query())
                 ->where('created_at', '>=', $previousStart->copy()->timezone('UTC'))
-                ->where('created_at', '<', $previousEnd->copy()->timezone('UTC'))
+                ->where('created_at', '<', $monthEnd->copy()->subMonth()->timezone('UTC'))
                 ->sum('total');
             $change = $previous > 0 ? (($current['omzet'] - $previous) / $previous) * 100 : null;
             $weeks = [];

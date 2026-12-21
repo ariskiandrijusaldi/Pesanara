@@ -87,6 +87,10 @@
                         <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
                         Laporan Bulanan
                     </button>
+                    <label id="month-picker-wrap" class="hidden items-center gap-1.5 px-2 text-xs font-medium text-slate-600">
+                        Bulan
+                        <input id="report-month" type="month" class="rounded-lg border border-[#DBC7B0] bg-white px-2 py-1.5 text-xs text-[#3D2C1E] focus:outline-none focus:ring-2 focus:ring-[#B89A79]" aria-label="Pilih bulan laporan">
+                    </label>
                     <span class="mx-1 h-4 w-px bg-[#E9D9C7]" aria-hidden="true"></span>
                 </div>
             </div>
@@ -225,9 +229,14 @@
             document.addEventListener('DOMContentLoaded', function () {
                 const buttons = document.querySelectorAll('.period-btn');
                 let currentPeriod = 'harian';
+                const monthInput = document.getElementById('report-month');
+                const monthPicker = document.getElementById('month-picker-wrap');
+                monthInput.value = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' }).slice(0, 7);
                 buttons.forEach((btn) => {
                     btn.addEventListener('click', () => {
                         currentPeriod = btn.dataset.period;
+                        monthPicker.classList.toggle('hidden', currentPeriod !== 'bulanan');
+                        monthPicker.classList.toggle('inline-flex', currentPeriod === 'bulanan');
                         buttons.forEach((b) => {
                             const on = b === btn;
                             b.classList.toggle('bg-[#F4EBDF]', on);
@@ -241,24 +250,27 @@
                 const money = value => 'Rp ' + new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(value);
                 const animate = element => { element.classList.add('scale-105', 'text-[#7C593C]'); setTimeout(() => element.classList.remove('scale-105', 'text-[#7C593C]'), 350); };
                 let previous = '';
+                monthInput.addEventListener('change', () => { previous = ''; refreshReport(); });
                 async function refreshReport() {
                     if (document.hidden) return;
                     try {
-                        const response = await fetch(@json(route('api.owner.laporan')) + '?period=' + currentPeriod, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+                        const query = new URLSearchParams({ period: currentPeriod });
+                        if (currentPeriod === 'bulanan') query.set('month', monthInput.value);
+                        const response = await fetch(@json(route('api.owner.laporan')) + '?' + query.toString(), { headers: { Accept: 'application/json' }, cache: 'no-store' });
                         if (!response.ok) throw new Error('Gagal memuat laporan');
                         const data = await response.json();
-                        const signature = JSON.stringify(data);
+                        const signature = JSON.stringify({ ...data, updated_at: undefined });
                         if (signature !== previous) {
                             const revenue = document.getElementById('report-revenue');
                             revenue.textContent = money(data.omzet); animate(revenue);
                             const orders = document.getElementById('report-orders'); orders.textContent = data.pesanan; animate(orders);
                             const average = document.getElementById('report-average'); average.textContent = money(data.rata_rata); animate(average);
                             document.getElementById('report-change').textContent = data.perubahan_persen === null ? (currentPeriod === 'bulanan' ? 'Belum ada pembanding bulan lalu' : 'Belum ada pembanding kemarin') : `${data.perubahan_persen >= 0 ? '+' : ''}${data.perubahan_persen.toFixed(1)}% dibanding ${currentPeriod === 'bulanan' ? 'bulan lalu' : 'kemarin'}`;
-                            document.getElementById('report-revenue-label').textContent = currentPeriod === 'bulanan' ? 'Omzet Bulan Ini' : 'Omzet Hari Ini';
-                            document.getElementById('report-orders-label').textContent = currentPeriod === 'bulanan' ? 'Pesanan Berhasil Bulan Ini' : 'Pesanan Berhasil Hari Ini';
-                            document.getElementById('report-date').textContent = currentPeriod === 'bulanan' ? 'Bulan berjalan' : data.rekap[0].tanggal;
+                            document.getElementById('report-revenue-label').textContent = currentPeriod === 'bulanan' ? 'Omzet Bulanan' : 'Omzet Hari Ini';
+                            document.getElementById('report-orders-label').textContent = currentPeriod === 'bulanan' ? 'Pesanan Berhasil Bulanan' : 'Pesanan Berhasil Hari Ini';
+                            document.getElementById('report-date').textContent = currentPeriod === 'bulanan' ? new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' }).format(new Date(`${monthInput.value}-01T12:00:00+07:00`)) : data.rekap[0].tanggal;
                             document.getElementById('report-table-title').textContent = currentPeriod === 'bulanan' ? 'Rekap Penjualan Bulanan' : 'Rekap Penjualan Harian';
-                            document.getElementById('report-table-description').textContent = currentPeriod === 'bulanan' ? 'Rincian transaksi sukses per hari pada bulan ini.' : 'Histori penerimaan harian 5 hari ke belakang.';
+                            document.getElementById('report-table-description').textContent = currentPeriod === 'bulanan' ? 'Rincian transaksi sukses per hari pada bulan yang dipilih.' : 'Histori penerimaan harian 5 hari ke belakang.';
                             document.getElementById('report-daily-rows').innerHTML = data.rekap.map(day => `<tr><td class="px-4 py-4"><p class="font-semibold text-[#3D2C1E]">${day.tanggal}</p>${day.today ? '<p class="text-[10px] font-medium text-[#5E432D]">Hari ini</p>' : ''}</td><td class="px-4 py-4 text-slate-600">${day.pesanan} Pesanan</td><td class="px-4 py-4 font-semibold text-[#3D2C1E]">${money(day.omzet)}</td><td class="px-4 py-4 text-right">${day.pesanan ? 'Selesai &amp; Klop' : 'Belum ada transaksi'}</td></tr>`).join('');
                             const vals = data.mingguan.map(item => item.omzet), max = Math.max(...vals, 1), pts = vals.map((v, i) => `${14 + (492 * i / Math.max(vals.length - 1, 1))},${126 - (112 * v / max)}`), line = pts.join(' ');
                             document.getElementById('report-line').setAttribute('points', line);
