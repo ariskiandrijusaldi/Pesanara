@@ -88,10 +88,6 @@
                         Laporan Bulanan
                     </button>
                     <span class="mx-1 h-4 w-px bg-[#E9D9C7]" aria-hidden="true"></span>
-                    <a href="#" class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-[#F4EBDF]">
-                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14" /></svg>
-                        Unduh Rekap
-                    </a>
                 </div>
             </div>
 
@@ -99,7 +95,7 @@
             <section class="reveal stagger mt-8 grid gap-4 md:grid-cols-3" aria-label="Ringkasan hari ini">
                 <article class="rounded-2xl border border-[#E9D9C7] bg-white p-5 shadow-sm">
                     <div class="flex items-start justify-between">
-                        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Omzet Hari Ini</p>
+                        <p id="report-revenue-label" class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Omzet Hari Ini</p>
                         <span class="grid h-7 w-7 place-items-center rounded-lg bg-[#E9D9C7] text-[#5E432D]">
                             <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /></svg>
                         </span>
@@ -117,7 +113,7 @@
 
                 <article class="rounded-2xl border border-[#E9D9C7] bg-white p-5 shadow-sm">
                     <div class="flex items-start justify-between">
-                        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Pesanan Berhasil</p>
+                        <p id="report-orders-label" class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Pesanan Berhasil Hari Ini</p>
                         <span class="grid h-7 w-7 place-items-center rounded-lg bg-[#E9D9C7] text-[#5E432D]">
                             <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3ZM9 8h6M9 12h6" /></svg>
                         </span>
@@ -156,8 +152,8 @@
             <section class="mt-8 rounded-2xl border border-[#E9D9C7] bg-white p-5 shadow-sm sm:p-6">
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div>
-                        <h2 class="text-lg font-bold text-[#3D2C1E]">Rekap Penjualan Harian</h2>
-                        <p class="mt-0.5 text-xs text-slate-500">Histori pemerimaan harian 5 hari ke belakang terverifikasi klop.</p>
+                        <h2 id="report-table-title" class="text-lg font-bold text-[#3D2C1E]">Rekap Penjualan Harian</h2>
+                        <p id="report-table-description" class="mt-0.5 text-xs text-slate-500">Histori penerimaan harian 5 hari ke belakang.</p>
                     </div>
                     <span class="inline-flex items-center gap-1.5 self-start rounded-full border border-[#DBC7B0] bg-[#F4EBDF] px-3 py-1 text-[10px] font-semibold text-[#5E432D]">
                         <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6l-8-3Z" /><path d="m9 12 2 2 4-4" /></svg>
@@ -228,14 +224,17 @@
         <script>
             document.addEventListener('DOMContentLoaded', function () {
                 const buttons = document.querySelectorAll('.period-btn');
+                let currentPeriod = 'harian';
                 buttons.forEach((btn) => {
                     btn.addEventListener('click', () => {
+                        currentPeriod = btn.dataset.period;
                         buttons.forEach((b) => {
                             const on = b === btn;
                             b.classList.toggle('bg-[#F4EBDF]', on);
                             b.classList.toggle('text-[#5E432D]', on);
                             b.classList.toggle('text-slate-600', !on);
                         });
+                        refreshReport();
                     });
                 });
 
@@ -245,7 +244,7 @@
                 async function refreshReport() {
                     if (document.hidden) return;
                     try {
-                        const response = await fetch(@json(route('api.owner.laporan')), { headers: { Accept: 'application/json' }, cache: 'no-store' });
+                        const response = await fetch(@json(route('api.owner.laporan')) + '?period=' + currentPeriod, { headers: { Accept: 'application/json' }, cache: 'no-store' });
                         if (!response.ok) throw new Error('Gagal memuat laporan');
                         const data = await response.json();
                         const signature = JSON.stringify(data);
@@ -254,8 +253,12 @@
                             revenue.textContent = money(data.omzet); animate(revenue);
                             const orders = document.getElementById('report-orders'); orders.textContent = data.pesanan; animate(orders);
                             const average = document.getElementById('report-average'); average.textContent = money(data.rata_rata); animate(average);
-                            document.getElementById('report-change').textContent = data.perubahan_persen === null ? 'Belum ada pembanding kemarin' : `${data.perubahan_persen >= 0 ? '+' : ''}${data.perubahan_persen.toFixed(1)}% dibanding kemarin`;
-                            document.getElementById('report-date').textContent = data.rekap[0].tanggal;
+                            document.getElementById('report-change').textContent = data.perubahan_persen === null ? (currentPeriod === 'bulanan' ? 'Belum ada pembanding bulan lalu' : 'Belum ada pembanding kemarin') : `${data.perubahan_persen >= 0 ? '+' : ''}${data.perubahan_persen.toFixed(1)}% dibanding ${currentPeriod === 'bulanan' ? 'bulan lalu' : 'kemarin'}`;
+                            document.getElementById('report-revenue-label').textContent = currentPeriod === 'bulanan' ? 'Omzet Bulan Ini' : 'Omzet Hari Ini';
+                            document.getElementById('report-orders-label').textContent = currentPeriod === 'bulanan' ? 'Pesanan Berhasil Bulan Ini' : 'Pesanan Berhasil Hari Ini';
+                            document.getElementById('report-date').textContent = currentPeriod === 'bulanan' ? 'Bulan berjalan' : data.rekap[0].tanggal;
+                            document.getElementById('report-table-title').textContent = currentPeriod === 'bulanan' ? 'Rekap Penjualan Bulanan' : 'Rekap Penjualan Harian';
+                            document.getElementById('report-table-description').textContent = currentPeriod === 'bulanan' ? 'Rincian transaksi sukses per hari pada bulan ini.' : 'Histori penerimaan harian 5 hari ke belakang.';
                             document.getElementById('report-daily-rows').innerHTML = data.rekap.map(day => `<tr><td class="px-4 py-4"><p class="font-semibold text-[#3D2C1E]">${day.tanggal}</p>${day.today ? '<p class="text-[10px] font-medium text-[#5E432D]">Hari ini</p>' : ''}</td><td class="px-4 py-4 text-slate-600">${day.pesanan} Pesanan</td><td class="px-4 py-4 font-semibold text-[#3D2C1E]">${money(day.omzet)}</td><td class="px-4 py-4 text-right">${day.pesanan ? 'Selesai &amp; Klop' : 'Belum ada transaksi'}</td></tr>`).join('');
                             const vals = data.mingguan.map(item => item.omzet), max = Math.max(...vals, 1), pts = vals.map((v, i) => `${14 + (492 * i / Math.max(vals.length - 1, 1))},${126 - (112 * v / max)}`), line = pts.join(' ');
                             document.getElementById('report-line').setAttribute('points', line);

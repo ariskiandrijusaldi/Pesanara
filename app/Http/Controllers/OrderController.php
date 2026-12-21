@@ -16,7 +16,7 @@ use Illuminate\View\View;
 
 class OrderController extends Controller
 {
-    public function ownerReport(): JsonResponse
+    public function ownerReport(Request $request): JsonResponse
     {
         $today = Carbon::now('Asia/Jakarta')->startOfDay();
         // Kasir mengubah pembayaran menjadi lunas saat pesanan masuk status dapur.
@@ -31,29 +31,53 @@ class OrderController extends Controller
             return ['pesanan' => (int) $row->orders_count, 'omzet' => (float) $row->revenue];
         };
 
+        $monthly = $request->query('period') === 'bulanan';
         $days = [];
-        for ($offset = 0; $offset < 5; $offset++) {
-            $day = $today->copy()->subDays($offset);
-            $days[] = ['tanggal' => $day->locale('id')->translatedFormat('l, d F Y'), 'today' => $offset === 0] + $sumForDay($day);
-        }
-        $yesterday = $sumForDay($today->copy()->subDay());
-        $current = $days[0];
-        $change = $yesterday['omzet'] > 0 ? (($current['omzet'] - $yesterday['omzet']) / $yesterday['omzet']) * 100 : null;
-
-        $weeks = [];
-        for ($offset = 3; $offset >= 0; $offset--) {
-            $weekStart = $today->copy()->startOfWeek()->subWeeks($offset);
-            $weekEnd = $weekStart->copy()->addWeek();
-            $weeks[] = ['label' => $weekStart->locale('id')->translatedFormat('d M'), 'omzet' => (float) $successful(Order::query())
-                ->where('created_at', '>=', $weekStart->copy()->timezone('UTC'))
-                ->where('created_at', '<', $weekEnd->copy()->timezone('UTC'))
-                ->sum('total')];
+        if ($monthly) {
+            $monthStart = $today->copy()->startOfMonth();
+            for ($offset = 0; $offset < $today->day; $offset++) {
+                $day = $monthStart->copy()->addDays($offset);
+                $days[] = ['tanggal' => $day->locale('id')->translatedFormat('d F Y'), 'today' => $day->isSameDay($today)] + $sumForDay($day);
+            }
+            $current = [
+                'pesanan' => array_sum(array_column($days, 'pesanan')),
+                'omzet' => array_sum(array_column($days, 'omzet')),
+            ];
+            $previousStart = $monthStart->copy()->subMonth();
+            $previousEnd = $monthStart->copy();
+            $previous = $successful(Order::query())
+                ->where('created_at', '>=', $previousStart->copy()->timezone('UTC'))
+                ->where('created_at', '<', $previousEnd->copy()->timezone('UTC'))
+                ->sum('total');
+            $change = $previous > 0 ? (($current['omzet'] - $previous) / $previous) * 100 : null;
+            $weeks = [];
+            foreach (array_chunk($days, 7) as $index => $weekDays) {
+                $weeks[] = ['label' => 'Minggu '.($index + 1), 'omzet' => array_sum(array_column($weekDays, 'omzet'))];
+            }
+        } else {
+            for ($offset = 0; $offset < 5; $offset++) {
+                $day = $today->copy()->subDays($offset);
+                $days[] = ['tanggal' => $day->locale('id')->translatedFormat('l, d F Y'), 'today' => $offset === 0] + $sumForDay($day);
+            }
+            $yesterday = $sumForDay($today->copy()->subDay());
+            $current = $days[0];
+            $change = $yesterday['omzet'] > 0 ? (($current['omzet'] - $yesterday['omzet']) / $yesterday['omzet']) * 100 : null;
+            $weeks = [];
+            for ($offset = 3; $offset >= 0; $offset--) {
+                $weekStart = $today->copy()->startOfWeek()->subWeeks($offset);
+                $weekEnd = $weekStart->copy()->addWeek();
+                $weeks[] = ['label' => $weekStart->locale('id')->translatedFormat('d M'), 'omzet' => (float) $successful(Order::query())
+                    ->where('created_at', '>=', $weekStart->copy()->timezone('UTC'))
+                    ->where('created_at', '<', $weekEnd->copy()->timezone('UTC'))
+                    ->sum('total')];
+            }
         }
 
         return response()->json([
             'omzet' => $current['omzet'], 'pesanan' => $current['pesanan'],
             'rata_rata' => $current['pesanan'] ? $current['omzet'] / $current['pesanan'] : 0,
             'perubahan_persen' => $change, 'rekap' => $days, 'mingguan' => $weeks,
+            'period' => $monthly ? 'bulanan' : 'harian',
             'updated_at' => Carbon::now('Asia/Jakarta')->format('H:i:s'),
         ])->header('Cache-Control', 'no-store, private');
     }
