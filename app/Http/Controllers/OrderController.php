@@ -19,7 +19,9 @@ class OrderController extends Controller
     public function ownerReport(): JsonResponse
     {
         $today = Carbon::now('Asia/Jakarta')->startOfDay();
-        $successful = fn ($query) => $query->where('status', 'selesai')->where('payment_status', 'lunas');
+        // Kasir mengubah pembayaran menjadi lunas saat pesanan masuk status dapur.
+        // Semua transaksi lunas masuk laporan langsung, kecuali yang dibatalkan.
+        $successful = fn ($query) => $query->where('payment_status', 'lunas')->where('status', '!=', 'batal');
         $sumForDay = function (Carbon $day) use ($successful): array {
             $start = $day->copy()->timezone('UTC');
             $end = $day->copy()->addDay()->timezone('UTC');
