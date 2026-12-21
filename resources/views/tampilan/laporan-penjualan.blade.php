@@ -12,33 +12,8 @@
     </head>
 
     @php
-        // Ganti dengan data dari database (mis. hasil query penjualan 5 hari terakhir)
-        $rekap = [
-            ['tanggal' => 'Sabtu, 24 Mei 2025', 'today' => true, 'pesanan' => 52, 'omzet' => 4850000],
-            ['tanggal' => 'Jumat, 23 Mei 2025', 'pesanan' => 48, 'omzet' => 4340000],
-            ['tanggal' => 'Kamis, 22 Mei 2025', 'pesanan' => 41, 'omzet' => 3800000],
-            ['tanggal' => 'Rabu, 21 Mei 2025', 'pesanan' => 44, 'omzet' => 4010000],
-            ['tanggal' => 'Selasa, 20 Mei 2025', 'pesanan' => 39, 'omzet' => 3550000],
-        ];
-
-        $hariIni = $rekap[0];
         $rupiah = fn ($n) => 'Rp ' . number_format($n, 0, ',', '.');
-        $rataStruk = intdiv($hariIni['omzet'], max(1, $hariIni['pesanan']));
-
-        // Kurva penjualan: titik-titik omzet (juta rupiah) sepanjang siklus
-        $kurva = [1.2, 2.0, 3.0, 2.6, 4.2, 4.9, 5.7];
-        $weekLabels = ['Minggu 1', 'Minggu 2', 'Minggu 3', 'Minggu 4 (Aktif)'];
-
-        $w = 520; $h = 140; $padX = 14; $padTop = 14; $padBottom = 14;
-        $min = min($kurva); $max = max($kurva);
-        $points = [];
-        foreach ($kurva as $i => $v) {
-            $x = $padX + ($w - 2 * $padX) * $i / (count($kurva) - 1);
-            $y = $padTop + ($h - $padTop - $padBottom) * (1 - ($v - $min) / ($max - $min));
-            $points[] = [round($x, 1), round($y, 1)];
-        }
-        $line = implode(' ', array_map(fn ($p) => $p[0] . ',' . $p[1], $points));
-        $area = $line . ' ' . $points[count($points) - 1][0] . ',' . $h . ' ' . $points[0][0] . ',' . $h;
+        $w = 520; $h = 140;
     @endphp
 
     <body class="min-h-screen overflow-x-hidden bg-[#FAFAFC] font-sans text-slate-600 antialiased">
@@ -129,13 +104,13 @@
                             <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /></svg>
                         </span>
                     </div>
-                    <p class="mt-4 text-3xl font-bold tracking-tight text-[#3D2C1E]">{{ $rupiah($hariIni['omzet']) }}</p>
+                    <p id="report-revenue" class="mt-4 text-3xl font-bold tracking-tight text-[#3D2C1E]">Rp 0</p>
                     <p class="mt-1 inline-flex items-center gap-1 text-xs font-medium text-[#5E432D]">
                         <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 17 6-6 4 4 8-8M15 7h6v6" /></svg>
-                        +12% dibanding kemarin
+                        <span id="report-change">Belum ada pembanding kemarin</span>
                     </p>
                     <div class="mt-5 flex items-center justify-between border-t border-[#EADCC9] pt-3 text-xs">
-                        <span class="text-slate-500">Sabtu, 24 Mei 2025</span>
+                        <span id="report-date" class="text-slate-500"></span>
                         <span class="rounded-full bg-[#E9D9C7] px-2 py-0.5 text-[10px] font-bold text-[#5E432D]">100% QRIS</span>
                     </div>
                 </article>
@@ -147,7 +122,7 @@
                             <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3ZM9 8h6M9 12h6" /></svg>
                         </span>
                     </div>
-                    <p class="mt-4 flex items-baseline gap-2"><span class="text-3xl font-bold tracking-tight text-[#3D2C1E]">{{ $hariIni['pesanan'] }}</span><span class="text-lg text-slate-600">Pesanan</span></p>
+                    <p class="mt-4 flex items-baseline gap-2"><span id="report-orders" class="text-3xl font-bold tracking-tight text-[#3D2C1E]">0</span><span class="text-lg text-slate-600">Pesanan</span></p>
                     <p class="mt-1 inline-flex items-center gap-1 text-xs font-medium text-[#5E432D]">
                         <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m9 12 2 2 4-4" /></svg>
                         Semua transaksi sukses
@@ -165,7 +140,7 @@
                             <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M4 12h16M4 18h10M18 4v4M18 16v4" /></svg>
                         </span>
                     </div>
-                    <p class="mt-4 text-3xl font-bold tracking-tight text-[#3D2C1E]">{{ $rupiah($rataStruk) }}</p>
+                    <p id="report-average" class="mt-4 text-3xl font-bold tracking-tight text-[#3D2C1E]">Rp 0</p>
                     <p class="mt-1 inline-flex items-center gap-1 text-xs font-medium text-slate-500">
                         <svg class="h-3.5 w-3.5 text-[#5E432D]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 12h3v7H5zM10.5 5h3v14h-3zM16 9h3v10h-3z" /></svg>
                         Rerata belanja per struk
@@ -200,26 +175,7 @@
                                 <th scope="col" class="rounded-r-lg px-4 py-3 text-right">Status Setoran</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-[#EADCC9]">
-                            @foreach ($rekap as $r)
-                                <tr>
-                                    <td class="px-4 py-4">
-                                        <p class="font-semibold text-[#3D2C1E]">{{ $r['tanggal'] }}</p>
-                                        @if (!empty($r['today']))
-                                            <p class="text-[10px] font-medium text-[#5E432D]">Hari ini</p>
-                                        @endif
-                                    </td>
-                                    <td class="px-4 py-4 text-slate-600">{{ $r['pesanan'] }} Pesanan</td>
-                                    <td class="px-4 py-4 font-semibold text-[#3D2C1E]">{{ $rupiah($r['omzet']) }}</td>
-                                    <td class="px-4 py-4 text-right">
-                                        <span class="inline-flex items-center gap-1 rounded-full bg-[#E9D9C7] px-2.5 py-1 text-[10px] font-bold text-[#5E432D]">
-                                            <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m9 12 2 2 4-4" /></svg>
-                                            Selesai &amp; Klop
-                                        </span>
-                                    </td>
-                                </tr>
-                            @endforeach
-                        </tbody>
+                        <tbody id="report-daily-rows" class="divide-y divide-[#EADCC9]"></tbody>
                     </table>
                 </div>
             </section>
@@ -244,22 +200,17 @@
                                 <stop offset="100%" stop-color="#7C593C" stop-opacity="0" />
                             </linearGradient>
                         </defs>
-                        <polygon points="{{ $area }}" fill="url(#area-fill)" />
-                        <polyline points="{{ $line }}" fill="none" stroke="#5E432D" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+                        <polygon id="report-area" points="" fill="url(#area-fill)" />
+                        <polyline id="report-line" points="" fill="none" stroke="#5E432D" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
                     </svg>
 
                     {{-- Titik ditaruh sebagai elemen HTML agar tetap bulat saat SVG melebar --}}
                     <div class="relative -mt-44 h-44 w-full" aria-hidden="true">
-                        @foreach ($points as $p)
-                            <span class="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#5E432D] bg-white"
-                                  style="left: {{ round($p[0] / $w * 100, 2) }}%; top: {{ round($p[1] / $h * 100, 2) }}%"></span>
-                        @endforeach
+                        <div id="report-points" class="contents"></div>
                     </div>
 
                     <div class="mt-3 flex justify-between border-t border-[#EADCC9] pt-3 text-[11px] font-medium text-slate-500">
-                        @foreach ($weekLabels as $i => $label)
-                            <span class="{{ $loop->last ? 'font-semibold text-[#5E432D]' : '' }}">{{ $label }}</span>
-                        @endforeach
+                        <div id="report-week-labels" class="flex w-full justify-between"></div>
                     </div>
                 </div>
             </section>
@@ -273,6 +224,7 @@
             </div>
         </footer>
 
+        <p class="mx-auto max-w-5xl px-5 pb-4 text-right text-[10px] text-slate-500 sm:px-6 lg:px-8">Terakhir diperbarui <span id="report-updated">—</span></p>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
                 const buttons = document.querySelectorAll('.period-btn');
@@ -284,9 +236,40 @@
                             b.classList.toggle('text-[#5E432D]', on);
                             b.classList.toggle('text-slate-600', !on);
                         });
-                        // TODO: muat data harian/bulanan sesuai btn.dataset.period (fetch atau ?periode=)
                     });
                 });
+
+                const money = value => 'Rp ' + new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(value);
+                const animate = element => { element.classList.add('scale-105', 'text-[#7C593C]'); setTimeout(() => element.classList.remove('scale-105', 'text-[#7C593C]'), 350); };
+                let previous = '';
+                async function refreshReport() {
+                    if (document.hidden) return;
+                    try {
+                        const response = await fetch(@json(route('api.owner.laporan')), { headers: { Accept: 'application/json' }, cache: 'no-store' });
+                        if (!response.ok) throw new Error('Gagal memuat laporan');
+                        const data = await response.json();
+                        const signature = JSON.stringify(data);
+                        if (signature !== previous) {
+                            const revenue = document.getElementById('report-revenue');
+                            revenue.textContent = money(data.omzet); animate(revenue);
+                            const orders = document.getElementById('report-orders'); orders.textContent = data.pesanan; animate(orders);
+                            const average = document.getElementById('report-average'); average.textContent = money(data.rata_rata); animate(average);
+                            document.getElementById('report-change').textContent = data.perubahan_persen === null ? 'Belum ada pembanding kemarin' : `${data.perubahan_persen >= 0 ? '+' : ''}${data.perubahan_persen.toFixed(1)}% dibanding kemarin`;
+                            document.getElementById('report-date').textContent = data.rekap[0].tanggal;
+                            document.getElementById('report-daily-rows').innerHTML = data.rekap.map(day => `<tr><td class="px-4 py-4"><p class="font-semibold text-[#3D2C1E]">${day.tanggal}</p>${day.today ? '<p class="text-[10px] font-medium text-[#5E432D]">Hari ini</p>' : ''}</td><td class="px-4 py-4 text-slate-600">${day.pesanan} Pesanan</td><td class="px-4 py-4 font-semibold text-[#3D2C1E]">${money(day.omzet)}</td><td class="px-4 py-4 text-right">${day.pesanan ? 'Selesai &amp; Klop' : 'Belum ada transaksi'}</td></tr>`).join('');
+                            const vals = data.mingguan.map(item => item.omzet), max = Math.max(...vals, 1), pts = vals.map((v, i) => `${14 + (492 * i / Math.max(vals.length - 1, 1))},${126 - (112 * v / max)}`), line = pts.join(' ');
+                            document.getElementById('report-line').setAttribute('points', line);
+                            document.getElementById('report-area').setAttribute('points', `${line} 506,140 14,140`);
+                            document.getElementById('report-points').innerHTML = pts.map(point => { const [x,y] = point.split(','); return `<span class="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#5E432D] bg-white" style="left:${(x/520*100).toFixed(2)}%;top:${(y/140*100).toFixed(2)}%"></span>`; }).join('');
+                            document.getElementById('report-week-labels').innerHTML = data.mingguan.map((item, i) => `<span class="${i === data.mingguan.length - 1 ? 'font-semibold text-[#5E432D]' : ''}">${item.label}</span>`).join('');
+                            previous = signature;
+                        }
+                        document.getElementById('report-updated').textContent = data.updated_at;
+                    } catch (error) { console.error(error); }
+                }
+                refreshReport();
+                setInterval(refreshReport, 5000);
+                document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshReport(); });
             });
         </script>
     </body>
